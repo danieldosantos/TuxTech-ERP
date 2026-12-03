@@ -1,0 +1,10 @@
+BEGIN;
+SELECT pg_advisory_xact_lock(81111001);
+CREATE UNIQUE INDEX IF NOT EXISTS tx11_operation_key ON tx11_records(company_id,(data->>'operation_key')) WHERE type='execution_operation';
+CREATE UNIQUE INDEX IF NOT EXISTS tx11_capacity_day ON tx11_records(company_id,(data->>'resource_id'),(data->>'day')) WHERE type='resource_capacity';
+CREATE UNIQUE INDEX IF NOT EXISTS tx11_quality_attempt ON tx11_records(company_id,(data->>'operation_id'),(data->>'attempt')) WHERE type='quality_lot';
+CREATE UNIQUE INDEX IF NOT EXISTS tx11_attention_key ON tx11_records(company_id,(data->>'task_key')) WHERE type='attention_task';
+CREATE UNIQUE INDEX IF NOT EXISTS tx11_pilot_customer ON tx11_records(company_id,(data->>'customer_id')) WHERE type='pilot_customer';
+CREATE INDEX IF NOT EXISTS tx11_execution_order ON tx11_records(company_id,(data->>'order_id'),id) WHERE type IN ('execution_operation','quality_lot','partial_delivery');
+CREATE UNIQUE INDEX IF NOT EXISTS tx11_booking_attempt ON tx11_records(company_id,(data->>'operation_id'),(data->>'attempt')) WHERE type='operation_booking';
+COMMIT;

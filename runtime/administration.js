@@ -1,0 +1,24 @@
+'use strict';
+const {must,integer,date,text,reason}=require('./core');
+// Never expose credentials from historical integration/configuration snapshots.
+function redact(value){if(Array.isArray(value))return value.map(redact);if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([key,v])=>[key,/(password|senha|secret|token|api.?key|csrf|credential|recovery|private.?key|authorization)/i.test(key)?'[protegido]':redact(v)]));return value}
+
+async function route(c,r){const b=r.body||{},q=r.query||{};
+ if(/^\/administracao\/auditoria(?:\/exportar)?$/.test(r.path)){
+  c.allow('administrador');must(r.method==='GET','Método inválido.',null,405);const args=[c.cid],where=["company_id=$1","type='audit'"],bind=v=>{args.push(v);return '$'+args.length};
+  if(q.from)where.push('created_at>=('+bind(date(q.from,'from'))+"::date::timestamp AT TIME ZONE 'America/Sao_Paulo')");if(q.to)where.push('created_at<(('+bind(date(q.to,'to'))+"::date+1)::timestamp AT TIME ZONE 'America/Sao_Paulo')");must(!q.from||!q.to||q.from<=q.to,'Período inválido.');
+  for(const key of ['action','subject'])if(q[key])where.push("data->>'"+key+"'="+bind(text(q[key],key,1,255)));if(q.user_id)where.push("data->>'user_id'="+bind(String(integer(q.user_id,'user_id',1))));
+  const page=integer(q.page||1,'page',1,100000),exporting=r.path.endsWith('/exportar'),w=where.join(' AND '),total=(await c.db.query('SELECT count(*)::int n FROM tx11_records WHERE '+w,args)).rows[0].n;
+  const rows=(await c.db.query('SELECT id,created_at,data FROM tx11_records WHERE '+w+' ORDER BY id DESC LIMIT $'+(args.length+1)+' OFFSET $'+(args.length+2),[...args,exporting?10001:20,exporting?0:(page-1)*20])).rows.map(x=>({id:Number(x.id),at:x.created_at,...redact(x.data)}));
+  if(exporting){must(rows.length<=10000,'Restrinja a consulta para exportar até 10.000 eventos.');const columns=['id','at','action','subject','actor','user_id','reason','payload'],esc=v=>'"'+String(typeof v==='object'?JSON.stringify(v):v??'').replace(/^[=+\-@\t\r]/,"'$&").replaceAll('"','""')+'"';return {binary:Buffer.from('\uFEFF'+[columns.join(';'),...rows.map(x=>columns.map(k=>esc(x[k])).join(';'))].join('\r\n')),mime:'text/csv; charset=utf-8',filename:'auditoria.csv'}}
+  const last=Math.max(1,Math.ceil(total/20)),url=n=>'/administracao/auditoria?'+new URLSearchParams({...q,page:n});return c.page('administration-audit',{events:{data:rows,total,current_page:page,last_page:last,links:[{label:'Anterior',url:page>1?url(page-1):null},{label:'Próxima',url:page<last?url(page+1):null}]},filters:q});
+ }
+ if(/^\/seguranca\/sessoes(?:\/revogar-outras)?$/.test(r.path)){
+  if(r.method==='GET'){const rows=(await c.db.query('SELECT token_hash,created_at,expires_at FROM tx11_sessions WHERE user_id=$1 AND expires_at>now() ORDER BY created_at DESC',[c.user.id])).rows;return c.page('security-sessions',{sessions:rows.map(x=>({created_at:x.created_at,expires_at:x.expires_at,current:x.token_hash===c.session.token_hash})),requiresPasswordConfirmation:!(Number(c.session.data?.confirmedAt||0)>Date.now()-600000)})}
+  must(r.method==='POST'&&r.path.endsWith('/revogar-outras')&&b.request_id,'Método ou comando inválido.',null,405);reason(b);must(Number(c.session.data?.confirmedAt||0)>Date.now()-600000,'Confirme sua senha para continuar.',null,423);const result=await c.db.query('DELETE FROM tx11_sessions WHERE user_id=$1 AND token_hash<>$2',[c.user.id,c.session.token_hash]);await c.audit('seguranca.sessoes.revogadas','usuario:'+c.user.id,{count:result.rowCount},b.reason);return c.saved('/seguranca/sessoes');
+ }
+ const m=r.path.match(/^\/atendimento\/respostas(?:\/(\d+))?$/);if(!m)return;c.allow('vendas');const access=await require('./attendance-access').policy(c);
+ if(r.method==='GET'){const replies=await c.list('quick_reply',x=>(access.admin||x.active!==false)&&(!x.queue||access.admin||access.queues.includes(x.queue)));return c.page('quick-replies',{replies,queues:require('./attendance-access').queues,canManage:c.can('administrador')})}
+ c.allow('administrador');must(r.method==='POST'&&b.request_id,'Atualize o formulário.');reason(b);const old=m[1]?await c.get('quick_reply',m[1]):null;if(old)c.revision(b,old.revision);const queue=String(b.queue||'');must(!queue||require('./attendance-access').queues.includes(queue),'Fila inválida.','queue');const title=text(b.title,'title',2,120),body=text(b.body,'body',1,4000);must(typeof b.active==='boolean','Informe se a resposta está ativa.');must(!(await c.list('quick_reply',x=>x.id!==old?.id&&x.queue===queue&&x.title.toLowerCase()===title.toLowerCase())).length,'Título já cadastrado nesta fila.','title',409);const saved=await c.put('quick_reply',{title,body,queue,active:b.active,revision:(old?.revision||0)+1},old?.id);await c.audit('atendimento.resposta.salva','resposta:'+saved.id,{before:old,after:{title,queue,active:b.active}},b.reason);return c.saved('/atendimento/respostas');
+}
+module.exports={route,redact};

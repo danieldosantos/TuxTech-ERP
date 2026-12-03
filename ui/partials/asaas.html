@@ -1,0 +1,34 @@
+<section v-if="component==='asaas/settings'" class="ff-card">
+ <h2>Conexão financeira por empresa</h2><p>{{page.note}}</p>
+ <p v-if="!page.workerEnabled" role="status">O processamento dos testes está desativado nesta instalação. O responsável pela implantação precisa habilitar o worker Asaas.</p>
+ <div v-if="asaasMessage" :role="asaasFailed?'alert':'status'" class="ff-notice" :class="{error:asaasFailed}">{{asaasMessage}}</div>
+ <form @submit.prevent="asaasAction('salvar')" :aria-busy="asaasBusy">
+  <div class="ff-grid">
+   <label>Ambiente<select v-model="asaasForm.environment" :disabled="asaasBusy"><option value="sandbox">Homologação (Sandbox)</option><option value="production">Produção — somente configuração e teste</option></select></label>
+   <label>Nome da conexão<input v-model="asaasForm.name" maxlength="120" required :disabled="asaasBusy"></label>
+   <label>CPF/CNPJ do titular da conta Asaas<input v-model="asaasForm.expected_document" inputmode="numeric" maxlength="20" required autocomplete="off" :disabled="asaasBusy"></label>
+   <label>Chave da API (vazio mantém a chave existente)<input v-model="asaasForm.api_key" type="password" autocomplete="new-password" maxlength="2048" :disabled="asaasBusy"></label>
+   <label>Token exclusivo do webhook (vazio mantém o atual)<input id="asaas-webhook-token" v-model="asaasForm.webhook_token" type="password" autocomplete="new-password" maxlength="255" :disabled="asaasBusy"></label>
+  </div>
+  <p>Use uma chave do ambiente selecionado. Os segredos não serão mostrados novamente. Para trocar o token, copie o novo valor para a configuração do webhook no Asaas antes de sair desta tela.</p>
+  <div class="ff-actions"><button type="button" @click="asaasToken" :disabled="asaasBusy">Gerar token do webhook</button><button type="button" @click="asaasCopyToken" :disabled="asaasBusy||!asaasForm.webhook_token">Copiar token</button><button type="button" @click="asaasReset" :disabled="asaasBusy">Limpar formulário</button><button :disabled="asaasBusy">Salvar conexão</button></div>
+ </form>
+</section>
+<section v-if="component==='asaas/settings'" class="ff-card">
+ <h2>Conexões cadastradas</h2><p v-if="!page.connections?.length">Nenhuma conexão nesta empresa.</p>
+ <article v-for="connection in page.connections" :key="connection.id" class="ff-card">
+  <h3>{{connection.name}} · {{asaasLabel(connection.environment)}}</h3>
+  <p>{{asaasLabel(connection.status)}}<span v-if="connection.account_name"> · {{connection.account_name}}</span></p>
+  <p v-if="connection.last_error" role="status">{{connection.last_error}}</p>
+  <label>URL do webhook no Asaas<input :value="connection.webhook_url" readonly @focus="$event.target.select()"></label>
+  <p>Configure manualmente esta URL e o token escolhido no Asaas. Eventos de cobranças vinculadas são conferidos pelo executor de homologação. Demais eventos ficam para revisão.</p>
+  <div class="ff-actions"><button type="button" @click="asaasAction('testar',connection)" :disabled="asaasBusy||connection.status==='paused'||!page.workerEnabled">Conferir titular</button><button type="button" @click="asaasAction('pausar',connection)" :disabled="asaasBusy||connection.status==='paused'">Pausar conexão</button></div>
+ </article>
+ <button type="button" @click="visit('/integracoes/asaas')" :disabled="asaasBusy">Atualizar resultados</button>
+</section>
+<section v-if="component==='asaas/settings'" class="ff-card">
+ <h2>Últimos 20 testes</h2><p v-if="!page.jobs?.length">Nenhum teste solicitado.</p>
+ <ul><li v-for="job in page.jobs" :key="job.id">{{asaasLabel(job.kind)}} · {{asaasLabel(job.status)}} · {{job.attempts}} tentativa(s)<span v-if="job.result_code"> · {{job.result_code}}</span></li></ul>
+ <h2>Últimos 20 eventos recebidos</h2><p v-if="!page.events?.length">Nenhum evento recebido.</p>
+ <ul><li v-for="event in page.events" :key="event.id">{{event.event_type}} · {{asaasLabel(event.status)}} · {{event.received_at}}</li></ul>
+</section>

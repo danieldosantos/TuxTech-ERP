@@ -1,0 +1,102 @@
+# Dependências e caches; manifests/lockfiles continuam versionáveis.
+node_modules/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.npm/
+.cache/
+coverage/
+.nyc_output/
+
+# Ambiente e configurações locais. Exemplos sem segredos podem ser versionados.
+.env
+.env.*
+!.env.example
+!.env.*.example
+!.env.sample
+*.local
+*.local.json
+*.local.yml
+*.local.yaml
+/01_STACK_PRODUCAO_SEGURA.yml
+/README_CREDENCIAIS_STACK.md
+/secrets/
+/credentials/
+/.aws/
+/.codex/sessions/
+/.codex/log/
+/.codex/history.jsonl
+
+# Backups/recuperações contêm dados, documentos e chaves da instalação.
+/backups/
+/restores/
+*.dump
+*.backup
+*.tar.enc
+*.partial
+*.key
+*.pem
+*.p12
+*.pfx
+
+# Dados persistentes de execução (não confundir com fontes em runtime/).
+/nodered_data/
+/postgres_data/
+/redis_data/
+/evolution_instances/
+/data/
+*.pid
+*.pid.lock
+*.rdb
+appendonly.aof*
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+
+# Sessões de navegador, cookies e tokens usados pelos executores autenticados.
+.auth/
+playwright/.auth/
+storage-state*.json
+storageState*.json
+session.json
+session-*.json
+cookies.json
+cookies-*.json
+token.txt
+token-*.txt
+
+# Saídas operacionais locais; evidências sintéticas de homologação são mantidas.
+/suporte/caixa_local/
+/artifacts/*DANIEL*
+/artifacts/*.har
+/artifacts/*storage-state*.json
+/artifacts/*session*.json
+*.log
+!artifacts/*.log
+/logs/
+/test-results/
+/playwright-report/
+/blob-report/
+
+# Temporários de edição e arquivos do sistema operacional.
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/settings.json
+
+# Fontes runtime/, ui/, scripts/, tests/, ops/, documentação, exemplos e
+# artefatos distribuídos 01_STACK_PRODUCAO.yml e 02_FLOW_ERP.json são mantidos.
+# .gitignore não remove arquivos já rastreados nem segredos dentro das fontes.

@@ -1,0 +1,6 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const flow=JSON.parse(fs.readFileSync(path.join(__dirname,'../02_FLOW_ERP.json'),'utf8')),nodes=new Map(flow.map(n=>[n.id,n]));
+function assemble(broken=false){let current=nodes.get('tx_ui_build_start'),msg={_tuxUiBuild:true};while(current.id!=='tx_ui_build_finish'){current=nodes.get(current.wires[0][0]);if(current.type==='template'){assert.equal(current.syntax,'plain');const [parent,key]=current.field.split('.');(msg[parent]||={})[key]=current.template;}}if(broken)delete msg._tuxUiParts.p000;let errors=0;const result=new Function('msg','node',current.func)(msg,{error(){errors++;}});return {result,errors};}
+test('cadeia publica exatamente o componente esperado, sem partes intermediárias na mensagem final',()=>{const {result,errors}=assemble();assert.equal(errors,0);assert.equal(result.ui_update.format,require('../scripts/ui_template.cjs')(flow));assert.deepEqual(Object.keys(result),['ui_update']);});
+test('parte ausente impede publicação de uma interface incompleta',()=>{const {result,errors}=assemble(true);assert.equal(result,null);assert.equal(errors,1);});

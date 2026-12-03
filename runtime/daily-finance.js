@@ -1,0 +1,70 @@
+'use strict';
+const crypto=require('node:crypto');
+const {D,str,sum,must,text,choice,integer,date,month,today,reason}=require('./core');
+const dayString=v=>v instanceof Date?v.toISOString().slice(0,10):String(v).slice(0,10);
+const money=(v,k='amount')=>{const n=D(require('./quotes').money(v,k));must(n.gt(0),'Informe valor positivo.',k);return n.toFixed(2)};
+async function open(c,day){date(day,'paid_date');must(!(await c.db.query('SELECT 1 FROM tx11_finance_closings WHERE company_id=$1 AND month=$2',[c.cid,day.slice(0,7)])).rows.length,'Competência financeira encerrada. Solicite reabertura.','paid_date',409)}
+async function account(c,id){const row=(await c.db.query('SELECT * FROM tx11_bank_accounts WHERE company_id=$1 AND id=$2 AND active',[c.cid,integer(id,'bank_account_id',1,Number.MAX_SAFE_INTEGER)])).rows[0];must(row,'Conta não encontrada nesta empresa.','bank_account_id',404);return row}
+async function category(c,id,direction){const row=(await c.db.query('SELECT * FROM tx11_finance_categories WHERE company_id=$1 AND id=$2 AND direction=$3',[c.cid,integer(id,'category_id',1,Number.MAX_SAFE_INTEGER),direction])).rows[0];must(row,'Categoria incompatível ou de outra empresa.','category_id');return row}
+async function payment(c,type,p){
+ const b=c.req?.body||{},day=date(p.paid_date,'paid_date');await open(c,day);
+ let direction=type==='purchase_payment'?'pagar':'receber';
+ if(type==='service_payment')direction=(await c.get('service_contract',p.contract_id)).direction;
+ if(type==='manual_payment')direction=(await c.db.query('SELECT direction FROM tx11_finance_titles WHERE company_id=$1 AND id=$2',[c.cid,p.title_id])).rows[0]?.direction;
+ must(direction,'Título não encontrado.',null,404);
+ let accountId=b.bank_account_id||null,categoryId=b.category_id||null,original=null;if(type==='manual_payment')categoryId=(await c.db.query('SELECT category_id FROM tx11_finance_titles WHERE company_id=$1 AND id=$2',[c.cid,p.title_id])).rows[0]?.category_id;
+ must(p.reversal_id||D(p.amount).decimalPlaces()<=2,'Pagamento deve ter no máximo duas casas decimais.','amount');if(p.reversal_id){original=(await c.db.query('SELECT * FROM tx11_bank_entries WHERE company_id=$1 AND source_type=$2 AND source_id=$3',[c.cid,type,p.reversal_id])).rows[0];must(original,'Lançamento original não encontrado.',null,409);accountId=original.account_id;categoryId=original.category_id;}
+ if(accountId)await account(c,accountId);
+ else if(!p.reversal_id)must(!(await c.db.query('SELECT 1 FROM tx11_bank_accounts WHERE company_id=$1 AND active LIMIT 1',[c.cid])).rows.length,'Selecione a conta de pagamento/recebimento.','bank_account_id');
+ if(categoryId)await category(c,categoryId,direction);
+ await c.db.query('INSERT INTO tx11_bank_entries(company_id,account_id,category_id,amount,paid_date,description,source_type,source_id,reversal_of,actor_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',[c.cid,accountId,categoryId,original?str(D(original.amount).negated()):str(D(p.amount).times(direction==='pagar'?-1:1)),day,p.reference||p.reason||'Pagamento',type,p.id,original?.id||null,c.user?.id||null]);
+}
+function csv(rows){const columns=['id','paid_date','account_name','category_name','amount','description','source_type','source_id','reconciled'];const quote=v=>'"'+String(v??'').replace(/^[=+\-@\t\r]/,"'$&").replaceAll('"','""')+'"';return {binary:Buffer.from('\uFEFF'+[columns.join(';'),...rows.map(r=>columns.map(k=>quote(r[k])).join(';'))].join('\r\n')),mime:'text/csv; charset=utf-8',filename:'movimentacoes-gerenciais.csv'}}
+async function report(c,q={},exporting=false){
+ c.allow('financeiro');const mo=month(q.month||today().slice(0,7)),page=integer(q.page||1,'page',1,100000),limit=exporting?10001:20;
+ const params=[c.cid,mo],where="e.company_id=$1 AND to_char(e.paid_date,'YYYY-MM')=$2";
+ const totals=(await c.db.query(`SELECT coalesce(sum(amount) FILTER(WHERE amount>0 AND transfer_key IS NULL),0) received,coalesce(-sum(amount) FILTER(WHERE amount<0 AND transfer_key IS NULL),0) paid_out,count(*)::int total,count(*) FILTER(WHERE account_id IS NULL)::int unassigned FROM tx11_bank_entries e WHERE ${where}`,params)).rows[0];
+ const entries=(await c.db.query(`SELECT e.*,a.name account_name,g.name category_name,EXISTS(SELECT 1 FROM tx11_bank_matches m WHERE m.company_id=e.company_id AND m.entry_id=e.id) reconciled FROM tx11_bank_entries e LEFT JOIN tx11_bank_accounts a ON a.company_id=e.company_id AND a.id=e.account_id LEFT JOIN tx11_finance_categories g ON g.company_id=e.company_id AND g.id=e.category_id WHERE ${where} ORDER BY e.paid_date DESC,e.id DESC LIMIT $3 OFFSET $4`,[...params,limit,exporting?0:(page-1)*20])).rows;
+ if(exporting){must(entries.length<=10000,'Exportação excede 10.000 lançamentos. Restrinja a competência.');return csv(entries)}
+ const balances=(await c.db.query('SELECT a.id,a.name,a.kind,coalesce(sum(e.amount),0) balance FROM tx11_bank_accounts a LEFT JOIN tx11_bank_entries e ON e.company_id=a.company_id AND e.account_id=a.id AND e.paid_date<($2||\'-01\')::date+interval \'1 month\' WHERE a.company_id=$1 GROUP BY a.id,a.name,a.kind ORDER BY a.id',params)).rows;
+ const statement=(await c.db.query("SELECT s.* FROM tx11_bank_statement s WHERE company_id=$1 AND to_char(posted_date,'YYYY-MM')=$2 AND NOT EXISTS(SELECT 1 FROM tx11_bank_matches m WHERE m.company_id=s.company_id AND m.statement_id=s.id) ORDER BY id DESC LIMIT 100",params)).rows;
+ const titles=(await c.db.query("SELECT * FROM tx11_finance_dues WHERE company_id=$1 AND source_type='title' AND due_date>=($2||'-01')::date AND due_date<($2||'-01')::date+interval '1 month' ORDER BY due_date,source_id LIMIT 100",params)).rows;
+ return {month:mo,totals,entries,balances,statement,titles,page,last_page:Math.max(1,Math.ceil(totals.total/20)),closed:!!(await c.db.query('SELECT 1 FROM tx11_finance_closings WHERE company_id=$1 AND month=$2',params)).rows.length};
+}
+async function route(c,r){
+ if(!/^\/financeiro\/(gestao|contas|categorias|titulos|transferencias|extrato|conciliar|lancamentos|competencia|exportacao)(\/|$)/.test(r.path))return;
+ c.allow('financeiro');const p=r.path,b=r.body||{};
+ if(r.method==='GET'){must(['/financeiro/gestao','/financeiro/exportacao'].includes(p),'Rota não encontrada.',null,404);if(p.endsWith('exportacao'))return report(c,r.query,true);return c.page('daily-finance',{report:await report(c,r.query),manualPayments:(await c.db.query("SELECT p.id,p.data FROM tx11_records p WHERE p.company_id=$1 AND p.type='manual_payment' AND NOT (p.data ? 'reversed') ORDER BY id DESC LIMIT 100",[c.cid])).rows.map(x=>({...x.data,id:Number(x.id)})),filters:{month:r.query.month||today().slice(0,7),page:r.query.page||1},categories:(await c.db.query('SELECT * FROM tx11_finance_categories WHERE company_id=$1 ORDER BY name',[c.cid])).rows})}
+ must(r.method==='POST'&&b.request_id,'Atualize o formulário.','request_id');reason(b);
+ if(p==='/financeiro/contas'){c.allow('administrador');await c.db.query('INSERT INTO tx11_bank_accounts(company_id,name,kind) VALUES($1,$2,$3)',[c.cid,text(b.name,'name',2,100),choice(b.kind,['banco','caixa'],'kind')]);}
+ else if(p==='/financeiro/categorias'){await c.db.query('INSERT INTO tx11_finance_categories(company_id,name,direction) VALUES($1,$2,$3)',[c.cid,text(b.name,'name',2,100),choice(b.direction,['receber','pagar'],'direction')]);}
+ else if(p==='/financeiro/titulos'){
+  const direction=choice(b.direction,['receber','pagar'],'direction');await category(c,b.category_id,direction);date(b.competence,'competence');await open(c,b.competence);
+  await c.db.query('INSERT INTO tx11_finance_titles(company_id,description,direction,amount,competence,due_date,category_id) VALUES($1,$2,$3,$4,$5,$6,$7)',[c.cid,text(b.description,'description',3,300),direction,money(b.amount),b.competence,date(b.due_date,'due_date'),b.category_id]);
+ }else if(/^\/financeiro\/titulos\/\d+\/pagamentos$/.test(p)){
+  const id=Number(p.split('/')[3]),title=(await c.db.query('SELECT * FROM tx11_finance_titles WHERE company_id=$1 AND id=$2 FOR UPDATE',[c.cid,id])).rows[0];must(title&&!title.cancelled,'Título não encontrado.',null,404);
+  let amount=money(b.amount);let reversal=null;
+  if(b.reversal_id){reversal=await c.get('manual_payment',b.reversal_id);must(reversal.title_id===id&&!reversal.reversal_id,'Pagamento inválido.');must(!(await c.list('manual_payment',x=>x.reversal_id===reversal.id)).length,'Pagamento já estornado.',null,409);amount=str(D(reversal.amount).negated())}
+  const paid=sum((await c.list('manual_payment',x=>x.title_id===id)).map(x=>x.amount)).plus(amount);must(paid.gte(0)&&paid.lte(title.amount),'Valor supera o saldo.','amount');const day=date(b.paid_date,'paid_date');must(day<=today(),'Data futura.','paid_date');
+  await c.put('manual_payment',{title_id:id,amount,paid_date:day,reference:String(b.reference||''),reason:b.reason,reversal_id:reversal?.id||null});
+ }else if(p==='/financeiro/transferencias'){
+  const from=await account(c,b.from_account_id),to=await account(c,b.to_account_id);must(from.id!==to.id,'Escolha contas diferentes.');const value=money(b.amount),day=date(b.paid_date,'paid_date');must(day<=today(),'Data futura.');await open(c,day);const key=crypto.randomUUID();
+  for(const [a,amount]of [[from,'-'+value],[to,value]])await c.db.query("INSERT INTO tx11_bank_entries(company_id,account_id,amount,paid_date,description,source_type,source_id,transfer_key,actor_id) VALUES($1,$2,$3,$4,$5,'transfer',nextval('tx11_bank_entries_id_seq'),$6,$7)",[c.cid,a.id,amount,day,b.reason,key,c.user.id]);
+ }else if(p==='/financeiro/extrato'){
+  await require('./daily-import').statement(c,b);
+ }else if(p==='/financeiro/conciliar'){
+  const statement=(await c.db.query('SELECT * FROM tx11_bank_statement WHERE company_id=$1 AND id=$2 FOR UPDATE',[c.cid,integer(b.statement_id,'statement_id',1)])).rows[0];must(statement,'Extrato não encontrado.',null,404);await open(c,dayString(statement.posted_date));
+  const ids=require('./core').array(b.entry_ids,'entry_ids',100).map(x=>integer(x,'entry_ids',1));must(ids.length&&new Set(ids).size===ids.length,'Escolha lançamentos distintos.');
+  must(!(await c.db.query('SELECT 1 FROM tx11_bank_matches WHERE company_id=$1 AND statement_id=$2',[c.cid,statement.id])).rows.length,'Extrato já conciliado.',null,409);
+  const entries=(await c.db.query('SELECT * FROM tx11_bank_entries WHERE company_id=$1 AND account_id=$2 AND id=ANY($3::bigint[]) FOR UPDATE',[c.cid,statement.account_id,ids])).rows;must(entries.length===ids.length&&sum(entries.map(x=>x.amount)).eq(statement.amount),'Valores ou contas não correspondem ao extrato.');
+  for(const e of entries){await open(c,dayString(e.paid_date));await c.db.query('INSERT INTO tx11_bank_matches VALUES($1,$2,$3,$4)',[c.cid,statement.id,e.id,c.user.id])}
+ }else if(p==='/financeiro/conciliar/desfazer'){c.allow('administrador');const id=integer(b.statement_id,'statement_id',1),s=(await c.db.query('SELECT * FROM tx11_bank_statement WHERE company_id=$1 AND id=$2',[c.cid,id])).rows[0];must(s,'Extrato não encontrado.',null,404);await open(c,dayString(s.posted_date));const entries=(await c.db.query('SELECT e.* FROM tx11_bank_entries e JOIN tx11_bank_matches m ON m.company_id=e.company_id AND m.entry_id=e.id WHERE m.company_id=$1 AND m.statement_id=$2',[c.cid,id])).rows;for(const e of entries)await open(c,dayString(e.paid_date));await c.db.query('DELETE FROM tx11_bank_matches WHERE company_id=$1 AND statement_id=$2',[c.cid,id]);}else if(/^\/financeiro\/lancamentos\/\d+\/classificar$/.test(p)){
+  const id=Number(p.split('/')[3]),e=(await c.db.query('SELECT * FROM tx11_bank_entries WHERE company_id=$1 AND id=$2 FOR UPDATE',[c.cid,id])).rows[0];must(e,'Lançamento não encontrado.',null,404);await open(c,dayString(e.paid_date));const reversals=(await c.db.query('SELECT * FROM tx11_bank_entries WHERE company_id=$1 AND reversal_of=$2 FOR UPDATE',[c.cid,id])).rows;for(const rev of reversals){await open(c,dayString(rev.paid_date));must(!(await c.db.query('SELECT 1 FROM tx11_bank_matches WHERE company_id=$1 AND entry_id=$2',[c.cid,rev.id])).rows.length,'Desfaça a conciliação do estorno primeiro.');}must(!e.transfer_key&&!e.reversal_of,'Transferência e estorno preservam conta original.');must(!(await c.db.query('SELECT 1 FROM tx11_bank_matches WHERE company_id=$1 AND entry_id=$2',[c.cid,id])).rows.length,'Desfaça a conciliação primeiro.');await account(c,b.bank_account_id);await category(c,b.category_id,D(e.amount).gt(0)?'receber':'pagar');await c.db.query('UPDATE tx11_bank_entries SET account_id=$3,category_id=$4 WHERE company_id=$1 AND (id=$2 OR reversal_of=$2)',[c.cid,id,b.bank_account_id,b.category_id]);
+ }else if(p==='/financeiro/competencia'){
+  c.allow('administrador');const mo=month(b.month);if(b.action==='reabrir')await c.db.query('DELETE FROM tx11_finance_closings WHERE company_id=$1 AND month=$2',[c.cid,mo]);else{
+   choice(b.action,['encerrar'],'action');must(!(await c.db.query("SELECT 1 FROM tx11_bank_entries e LEFT JOIN tx11_bank_accounts a ON a.company_id=e.company_id AND a.id=e.account_id WHERE e.company_id=$1 AND to_char(e.paid_date,'YYYY-MM')=$2 AND (e.account_id IS NULL OR e.category_id IS NULL AND e.transfer_key IS NULL OR a.kind='banco' AND NOT EXISTS(SELECT 1 FROM tx11_bank_matches m WHERE m.company_id=e.company_id AND m.entry_id=e.id)) LIMIT 1",[c.cid,mo])).rows.length,'Há lançamentos sem classificação ou conciliação.');
+   must(!(await c.db.query("SELECT 1 FROM tx11_bank_statement s WHERE company_id=$1 AND to_char(posted_date,'YYYY-MM')=$2 AND NOT EXISTS(SELECT 1 FROM tx11_bank_matches m WHERE m.company_id=s.company_id AND m.statement_id=s.id) LIMIT 1",[c.cid,mo])).rows.length,'Há extratos não conciliados.');await c.db.query('INSERT INTO tx11_finance_closings(company_id,month,closed_by) VALUES($1,$2,$3)',[c.cid,mo,c.user.id]);}
+ }else must(false,'Rota não encontrada.',null,404);
+ await c.audit('financeiro.gestao',p,{request_id:b.request_id},b.reason);return c.saved('/financeiro/gestao');
+}
+module.exports={route,payment,report,open,account,category,money};

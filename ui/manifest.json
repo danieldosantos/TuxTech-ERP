@@ -1,0 +1,40 @@
+{
+  "node_id": "357b10c709683e50",
+  "scripts": [
+    "app-start.js",
+    "modules/daily-management.js",
+    "modules/production-deliveries.js",
+    "modules/delivery-history.js",
+    "modules/stock-purchasing.js",
+    "modules/costs-analysis.js",
+    "modules/administration.js",
+    "modules/experience.js",
+    "modules/related-catalogs.js",
+    "modules/list-experience.js",
+    "modules/onboarding.js",
+    "modules/graphic-budget.js",
+    "modules/crm.js",
+    "modules/finance-agreements.js",
+    "modules/procurement.js",
+    "modules/shop-floor.js",
+    "modules/customer-portal.js",
+    "modules/attention-automation.js",
+    "modules/attendance-customer.js",
+    "modules/assistant-help.js",
+    "modules/bi.js",
+    "modules/asaas.js",
+    "modules/asaas-receivables.js",
+    "modules/asaas-lifecycle.js",
+    "modules/request-scope.js",
+    "modules/navigation.js",
+    "app-end.js"
+  ],
+  "styles": [
+    "styles.css",
+    "experience.css"
+  ],
+  "before_script": "<template>",
+  "after_template": "\n",
+  "before_style": "\n",
+  "after_style": ""
+}

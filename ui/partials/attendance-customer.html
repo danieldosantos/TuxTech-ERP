@@ -1,0 +1,51 @@
+<aside v-if="waCustomerScope && waCustomerVisible" ref="waCustomerPanel" id="tux-wa-customer" class="tux-wa-customer" tabindex="-1" aria-label="Ficha do cliente">
+  <div class="tux-wa-customer-heading">
+    <h2>Ficha do cliente</h2>
+    <button type="button" @click="waCustomerToggle">Fechar ficha</button>
+  </div>
+  <p v-if="waCustomerError" role="alert">{{waCustomerError}} <button type="button" :disabled="waCustomerBusy" @click="waCustomerRequest('load')">Atualizar ficha</button></p>
+  <p v-if="waCustomerBusy" role="status">Carregando ficha…</p>
+  <template v-if="waCustomerFicha">
+    <div class="tux-wa-customer-identity">
+      <strong>{{waCustomerFicha.contact.name || 'Contato do WhatsApp'}}</strong>
+      <span>{{waCustomerFicha.contact.phone}}</span>
+      <span v-if="waCustomerFicha.contact.email">{{waCustomerFicha.contact.email}}</span>
+    </div>
+    <button type="button" @click="visit('/atendimento/historico?conversation_id='+waSelected)">Histórico da conversa</button>
+    <template v-if="waCustomerFicha.customer">
+      <h3>Cliente vinculado</h3>
+      <button type="button" @click="visit('/cadastros/clientes/'+waCustomerFicha.customer.id)">{{waCustomerFicha.customer.name}}</button>
+      <button v-if="waCustomerFicha.customer.active" type="button" @click="visit('/orcamentos/novo?customer_id='+waCustomerFicha.customer.id)">Criar orçamento</button>
+      <p v-else>Cadastro inativo</p>
+      <h3>Registros recentes</h3>
+      <p v-if="!waCustomerFicha.records.length">Sem orçamentos, vendas, ordens de serviço ou contratos vinculados ao cliente.</p>
+      <ul v-else class="tux-wa-customer-records">
+        <li v-for="record in waCustomerFicha.records" :key="record.id">
+          <button type="button" @click="visit(record.path)">{{record.label}} {{record.number}}</button>
+          <span v-if="record.title">{{record.title}}</span>
+          <span v-if="record.status">{{formatCell(record.status,'status')}}</span>
+          <template v-if="record.id===waCustomerFicha.linkedRecordId">
+            <strong>Vinculado à conversa</strong>
+            <button type="button" :disabled="waCustomerBusy" @click="waCustomerRequest('save',{customer_id:waCustomerFicha.customer.id,record_id:null})">Remover vínculo do registro</button>
+          </template>
+          <button v-else type="button" :disabled="waCustomerBusy" @click="waCustomerRequest('save',{customer_id:waCustomerFicha.customer.id,record_id:record.id})">{{waCustomerFicha.linkedRecordId ? 'Trocar registro vinculado' : 'Vincular à conversa'}}</button>
+        </li>
+      </ul>
+    </template>
+    <details :open="!waCustomerFicha.customer">
+      <summary>{{waCustomerFicha.customer ? 'Trocar ou desvincular cliente' : 'Vincular cliente'}}</summary>
+      <form class="tux-wa-customer-search" @submit.prevent="waCustomerRequest('search')">
+        <label>Nome, telefone ou e-mail <input v-model="waCustomerSearch" type="search" minlength="2" maxlength="120" required :disabled="waCustomerBusy"></label>
+        <button type="submit" :disabled="waCustomerBusy">Buscar cliente</button>
+      </form>
+      <p v-if="waCustomerResults?.length===0" role="status">Nenhum cliente ativo encontrado.</p>
+      <ul v-if="waCustomerResults?.length" class="tux-wa-customer-records">
+        <li v-for="customer in waCustomerResults" :key="customer.id">
+          <span>{{customer.name}}<template v-if="customer.phone || customer.email"> · {{customer.phone || customer.email}}</template></span>
+          <button type="button" :disabled="waCustomerBusy || customer.id===waCustomerFicha.customer?.id" @click="waCustomerRequest('save',{customer_id:customer.id,record_id:null})">Vincular {{customer.name}}</button>
+        </li>
+      </ul>
+      <button v-if="waCustomerFicha.customer" type="button" :disabled="waCustomerBusy" @click="waCustomerRequest('save',{customer_id:null,record_id:null})">Desvincular cliente</button>
+    </details>
+  </template>
+</aside>

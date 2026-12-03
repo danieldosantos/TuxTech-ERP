@@ -1,0 +1,287 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "TuxTech ERP API",
+    "version": "1.0.0",
+    "description": "API limitada: leitura de OS, criação de propostas em rascunho e recebimento de eventos para revisão. Não aprova pedidos automaticamente."
+  },
+  "servers": [
+    {
+      "url": "/tuxtech/api/v1"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/orders": {
+      "get": {
+        "summary": "Listar OS autorizadas (orders:read)",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000,
+              "default": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resposta JSON; X-Request-ID identifica a solicitação"
+          },
+          "401": {
+            "description": "Credencial inválida, revogada, expirada ou assinatura inválida"
+          },
+          "403": {
+            "description": "Escopo ou papel insuficiente"
+          },
+          "409": {
+            "description": "Chave repetida com conteúdo diferente"
+          },
+          "422": {
+            "description": "Dados comerciais inválidos"
+          },
+          "429": {
+            "description": "Limite de requisições"
+          }
+        }
+      }
+    },
+    "/quotes": {
+      "post": {
+        "summary": "Criar proposta em rascunho (quotes:write)",
+        "description": "Usa as mesmas regras do cadastro de orçamentos. Campos e exemplo completos em README_M12_INTEGRACOES_OPERACAO.md. override_policy é proibido. Não aprova venda, não cria OS e não envia mensagens.",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100
+            },
+            "description": "Letras, números, hífen e sublinhado. Mesma chave e conteúdo retornam a resposta gravada; por empresa e credencial. Não trocar a chave após timeout."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "customer_id",
+                  "title",
+                  "valid_until",
+                  "month",
+                  "policy_revision",
+                  "items",
+                  "reason"
+                ],
+                "properties": {
+                  "customer_id": {
+                    "type": "integer"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "valid_until": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "month": {
+                    "type": "string",
+                    "pattern": "^[0-9]{4}-[0-9]{2}$"
+                  },
+                  "policy_revision": {
+                    "type": "integer"
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "product_id",
+                        "version",
+                        "quantity"
+                      ],
+                      "properties": {
+                        "product_id": {
+                          "type": "integer"
+                        },
+                        "version": {
+                          "type": "integer"
+                        },
+                        "quantity": {
+                          "type": "string"
+                        },
+                        "adjustments": {
+                          "type": "object"
+                        }
+                      }
+                    }
+                  },
+                  "services": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5
+                  },
+                  "payment_terms": {
+                    "type": "object"
+                  },
+                  "selling_price": {
+                    "type": "string"
+                  },
+                  "discount": {
+                    "type": "string"
+                  },
+                  "shipping_cost": {
+                    "type": "string"
+                  },
+                  "shipping_charge": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Resposta JSON; X-Request-ID identifica a solicitação"
+          },
+          "401": {
+            "description": "Credencial inválida, revogada, expirada ou assinatura inválida"
+          },
+          "403": {
+            "description": "Escopo ou papel insuficiente"
+          },
+          "409": {
+            "description": "Chave repetida com conteúdo diferente"
+          },
+          "422": {
+            "description": "Dados comerciais inválidos"
+          },
+          "429": {
+            "description": "Limite de requisições"
+          }
+        }
+      }
+    },
+    "/events": {
+      "post": {
+        "summary": "Webhook assinado (events:write)",
+        "description": "Assinatura HMAC-SHA256 hexadecimal com a credencial Bearer: timestamp + LF + Idempotency-Key + LF + corpo JSON UTF-8 exato. Tolerância de 300 segundos. event_id único por credencial/empresa, inclusive com outra chave; conteúdo diferente gera conflito. Sem ação automática sobre pedidos.",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100
+            },
+            "description": "Letras, números, hífen e sublinhado. Mesma chave e conteúdo retornam a resposta gravada; por empresa e credencial. Não trocar a chave após timeout."
+          },
+          {
+            "in": "header",
+            "name": "X-Event-Timestamp",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{10}$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Event-Signature",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Event"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Resposta JSON; X-Request-ID identifica a solicitação"
+          },
+          "401": {
+            "description": "Credencial inválida, revogada, expirada ou assinatura inválida"
+          },
+          "403": {
+            "description": "Escopo ou papel insuficiente"
+          },
+          "409": {
+            "description": "Chave repetida com conteúdo diferente"
+          },
+          "422": {
+            "description": "Dados comerciais inválidos"
+          },
+          "429": {
+            "description": "Limite de requisições"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "Event": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "event_id",
+          "type",
+          "reference"
+        ],
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1
+          },
+          "type": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1
+          },
+          "reference": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1
+          }
+        }
+      }
+    }
+  }
+}

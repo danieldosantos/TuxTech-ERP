@@ -1,0 +1,17 @@
+services:
+  node_red:
+    container_name: tuxtech-erp-runtime
+    environment:
+      TUXTECH_PG_PASSWORD: ${TUXTECH_LOCAL_PG_PASSWORD:?Configure o acesso ao PostgreSQL do ERP}
+      EVOLUTION_API_KEY: ${TUXTECH_LOCAL_EVOLUTION_KEY:?Configure a chave da Evolution do ERP}
+      TUXTECH_EVOLUTION_API_KEY: ${TUXTECH_LOCAL_EVOLUTION_KEY:?Configure a chave da Evolution do ERP}
+      TUXTECH_PUBLIC_URL: http://localhost:1881
+    ports: !override
+      - "127.0.0.1:1881:1880"
+    volumes: !override
+      - erp_runtime_data:/data
+
+volumes:
+  erp_runtime_data:
+    external: true
+    name: tuxtech-erp_runtime_data

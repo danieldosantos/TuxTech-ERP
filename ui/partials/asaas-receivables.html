@@ -1,0 +1,25 @@
+<section v-if="component==='asaas/receivables'" class="ff-card">
+ <h2>Cobranças Pix e boleto · Sandbox</h2>
+ <p>Use uma empresa de homologação. A emissão em produção está bloqueada. Um recebimento simulado pode baixar a parcela e lançar tarifas nos registros gerenciais desta empresa.</p>
+ <p>Pagamento confirmado e dinheiro disponível são estados diferentes. Nesta etapa, a baixa ocorre somente após o Asaas informar RECEIVED em consulta autenticada.</p>
+ <form @submit.prevent="visit('/financeiro/asaas?q='+encodeURIComponent($event.target.elements.q.value))" class="ff-actions"><label>Buscar parcelas por documento ou cliente<input name="q" :value="page.query" maxlength="120"></label><button :disabled="busy">Buscar</button></form>
+ <p>Até 50 parcelas elegíveis por busca. Parcelas com intenção já registrada são acompanhadas pelo histórico abaixo.</p>
+ <p v-if="!page.connections?.length">Cadastre e confira primeiro a conexão em Administração → Asaas.</p>
+ <p v-if="!page.eligible?.length">Nenhuma parcela elegível nesta busca.</p>
+ <h2>Cobranças registradas</h2><p v-if="!page.charges?.length">Nenhuma cobrança registrada.</p>
+ <article v-for="charge in page.charges" :key="charge.id" class="ff-card"><h3>{{charge.source_type==='sale'?'Venda':'OS'}} {{charge.source_id}} · parcela {{charge.due_sequence}}</h3><p>{{formatNumber(charge.amount,true)}} · {{charge.billing_type}} · {{asaasLabel(charge.state)}}</p><p v-if="charge.provider_status">{{asaasLabel(charge.provider_status)}}</p><button type="button" @click="visit('/financeiro/asaas/'+charge.id)">Ver cobrança</button></article>
+ <div class="ff-actions"><button v-if="page.page>1" @click="visit('/financeiro/asaas?page='+(page.page-1)+'&q='+encodeURIComponent(page.query))">Anterior</button><span>Página {{page.page}}</span><button v-if="page.hasNext" @click="visit('/financeiro/asaas?page='+(page.page+1)+'&q='+encodeURIComponent(page.query))">Próxima</button></div>
+</section>
+<section v-if="component==='asaas/charge'" class="ff-card">
+ <h2>Cobrança de homologação {{page.charge.id}}</h2><p>{{page.charge.source_type==='sale'?'Venda':'OS'}} {{page.charge.source_id}} · parcela {{page.charge.due_sequence}} · {{formatNumber(page.charge.amount,true)}}</p>
+ <p>{{asaasLabel(page.charge.state)}}<span v-if="page.charge.provider_status"> · {{asaasLabel(page.charge.provider_status)}}</span></p>
+ <p v-if="page.charge.error_code" role="status">{{asaasLabel(page.charge.error_code)}}</p>
+ <p v-if="page.charge.provider_net!==null">Líquido informado: {{formatNumber(page.charge.provider_net,true)}} · tarifa: {{formatNumber(Number(page.charge.amount)-Number(page.charge.provider_net),true)}}</p>
+ <div v-if="page.charge.state==='issued'&&['PENDING','OVERDUE'].includes(page.charge.provider_status)">
+  <img v-if="page.charge.qr_image" :src="'data:image/png;base64,'+page.charge.qr_image" width="220" height="220" alt="QR Code Pix de homologação">
+  <label v-if="page.charge.payment_code">{{page.charge.billing_type==='PIX'?'Pix copia e cola':'Linha digitável'}}<textarea :value="page.charge.payment_code" readonly @focus="$event.target.select()"></textarea></label>
+  <div class="ff-actions"><a v-if="page.charge.invoice_url" :href="page.charge.invoice_url" target="_blank" rel="noopener noreferrer">Abrir fatura no Asaas</a><a v-if="page.charge.bank_slip_url" :href="page.charge.bank_slip_url" target="_blank" rel="noopener noreferrer">Abrir boleto</a></div>
+ </div>
+ <p>A consulta não reenvia uma emissão incerta. Reembolsos aprovados são ajustados somente após DONE; divergências continuam para revisão.</p>
+ <div class="ff-actions"><button @click="visit('/financeiro/asaas/'+page.charge.id)" :disabled="busy">Atualizar tela</button><button @click="visit('/financeiro/asaas')" :disabled="busy">Voltar às cobranças</button></div>
+</section>

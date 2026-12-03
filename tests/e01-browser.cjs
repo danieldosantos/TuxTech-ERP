@@ -1,0 +1,26 @@
+'use strict';
+// Isolated browser fixture: real generated Vue template, mocked HTTP responses; no production service.
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),http=require('node:http');
+const {chromium}=require('playwright-core');const root=path.join(__dirname,'..');
+const flow=JSON.parse(fs.readFileSync(path.join(root,'02_FLOW_ERP.json'),'utf8')),format=require('../scripts/ui_template.cjs')(flow);
+const template=format.slice('<template>'.length,format.lastIndexOf('</template>',format.indexOf('<script>'))),script=format.split('<script>')[1].split('</script>')[0].replace('export default','window.erpOptions ='),css=format.split('<style>')[1].split('</style>')[0];
+const vue=fs.readFileSync(require.resolve('vue/dist/vue.global.js'),'utf8'),axe=fs.readFileSync(require.resolve('axe-core/axe.min.js'),'utf8');
+(async()=>{const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/html');res.end('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Teste ERP</title><style>'+css+'</style></head><body><div id="app"></div></body></html>')});await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;
+ try{browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/snap/chromium/current/usr/lib/chromium-browser/chrome',headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});const page=await browser.newPage({viewport:{width:1280,height:900}});page.setDefaultTimeout(7000);const errors=[];page.on('pageerror',e=>errors.push(e.stack||e.message));await page.goto('http://127.0.0.1:'+server.address().port);await page.addScriptTag({content:vue});await page.addScriptTag({content:script});await page.evaluate(template=>{window.erpOptions.mounted=function(){};window.erpOptions.watch={};window.erpOptions.template=template;window.erp=Vue.createApp(window.erpOptions).mount('#app');Object.assign(erp,{booting:false,sessionUser:{id:1,name:'Operador'},page:{activeCompanyId:1,canEdit:true,canManageTeam:true,canQuote:true,canManageStock:true},component:'company',route:'/empresa',instances:[{instance_name:'technical-1',display_name:'Comercial',display_revision:0}]});},template);
+ await page.addScriptTag({content:axe});
+ const {definitions,scenarios,fixture}=require('./e01-fixtures.cjs');const results=[];
+ for(const definition of definitions)for(const scenario of scenarios)for(const width of [1280,390])for(const theme of scenario==='preenchido'?['light','dark']:['light']){
+  const f={...fixture(definition,scenario),theme},start=errors.length;await page.setViewportSize({width,height:900});let failure=null;
+  try{await page.evaluate(f=>{Object.assign(erp,{appearance:f.theme,component:f.component,route:f.route,tab:'erp',page:f.page,forms:[],filters:f.page.filters||{},notice:'',preview:null,sidebarOpen:false,sessionUser:{id:1,name:'Operador sintético',roles:[f.profile]}});erp.prepareForms()},f);await page.waitForTimeout(30);
+   const state=await page.evaluate(()=>({overflow:document.documentElement.scrollWidth>innerWidth+1,tables:erp.makeTables().length,forms:erp.forms.length,visible:document.querySelector('#app')?.innerText.length||0}));
+   if(state.overflow)failure='Overflow da página';if(!state.visible)failure='Conteúdo vazio';
+   const filters=await page.evaluate(()=>{let n=0;for(const table of erp.makeTables()){if(Array.isArray(table.data)&&table.data.length){const state=erp.uiTableState(table);state.q='__ausente_E01__';if(erp.tableFilteredRows(table).length)throw Error('Busca não filtrou '+table.title);state.q='';n++;}}return n});
+   const accessibility=scenario==='preenchido'?await page.evaluate(async()=>{const r=await axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa']}});return r.violations.map(v=>({id:v.id,impact:v.impact,nodes:v.nodes.map(n=>n.target)}));}):null;if(accessibility?.length)failure='Acessibilidade automatizada';
+   results.push({...f,page:undefined,width,accessibility,expected:'Renderizar, filtrar e manter ações acessíveis sem erro de JavaScript',...state,localFilters:filters,errors:errors.slice(start),failure});
+  }catch(e){results.push({...f,page:undefined,width,errors:errors.slice(start),failure:e.message});}
+  if(results.at(-1).failure||results.at(-1).errors.length){await page.screenshot({path:path.join(root,'artifacts/E01_'+f.id+'_'+scenario+'_'+width+'.png'),fullPage:true});}
+ }
+ fs.writeFileSync(path.join(root,'artifacts/E01_MATRIZ.json'),JSON.stringify({generated_at:new Date().toISOString(),version:JSON.parse(fs.readFileSync(path.join(root,'runtime/release.json'),'utf8')).version,ui_sha256:require('node:crypto').createHash('sha256').update(format).digest('hex'),scope:'Interface isolada; HTTP e permissões de servidor não homologados; perfis representam flags da fixture',results},null,2)+'\n');
+ const failures=results.filter(x=>x.failure||x.errors.length);console.log(JSON.stringify({cases:results.length,failures:failures.map(({id,scenario,width,failure,errors})=>({id,scenario,width,failure,errors}))},null,2));assert.equal(failures.length,0);
+ }finally{await browser?.close();await new Promise(r=>server.close(r))}
+})().catch(e=>{console.error(e);process.exitCode=1});

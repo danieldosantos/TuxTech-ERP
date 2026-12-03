@@ -1,0 +1,1 @@
+const deliveryTables=app.methods.makeTables;app.methods.makeTables=function(){const tables=deliveryTables.call(this);if(this.component==='segment-deliveries')tables.push({title:'Ocorrências de entrega',data:this.page.incidents||[],columns:['delivery_id','kind','details','at','actor_id']});return tables;};

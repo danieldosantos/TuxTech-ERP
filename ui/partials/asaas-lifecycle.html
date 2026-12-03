@@ -1,0 +1,10 @@
+<section v-if="component==='asaas/charge'" class="ff-card">
+ <h2>Cancelamentos e reembolsos</h2>
+ <p>Reembolso conciliado: {{formatNumber(page.charge.refunded_total||0,true)}}. As tarifas originais permanecem registradas.</p>
+ <p>Para cancelar a venda/OS após devolver uma entrada, escolha reabrir a parcela no estorno. Abater a obrigação mantém o documento e registra a redução comercial.</p>
+ <p v-if="page.charge.billing_type==='BOLETO'">O endpoint de estorno Pix não é utilizado para boleto. Um reembolso feito pelo fluxo permitido no Asaas pode ser reconhecido aqui após retornar DONE.</p>
+ <p v-if="!page.operations?.length">Nenhuma operação de cancelamento ou reembolso solicitada.</p>
+ <article v-for="op in page.operations||[]" :key="op.id" class="ff-card"><h3>Operação {{op.id}} · {{asaasLabel(op.kind)}}</h3><p>{{asaasLabel(op.status)}} · {{formatNumber(op.amount,true)}} · {{asaasLabel(op.disposition)}}</p><p>Solicitante {{op.requested_by}}<span v-if="op.approved_by"> · decisão por {{op.approved_by}}</span></p><p>{{op.reason}}</p><p v-if="op.result_code" role="status">{{asaasLabel(op.result_code)}}</p></article>
+ <h3>Estornos observados no provedor</h3><p v-if="!page.charge.provider_refunds?.length">Nenhum estorno informado na última consulta.</p>
+ <ul><li v-for="r in page.charge.provider_refunds||[]" :key="r.key">{{r.status==='DONE'?'Concluído':r.status==='PENDING'?'Pendente':'Cancelado'}} · {{formatNumber(r.value,true)}} · {{r.created}} <a v-if="r.receipt" :href="r.receipt" target="_blank" rel="noopener noreferrer">Abrir comprovante</a></li></ul>
+</section>

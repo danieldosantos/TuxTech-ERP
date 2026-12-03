@@ -1,0 +1,38 @@
+{
+  "name": "tuxtech-stage1-regression",
+  "private": true,
+  "scripts": {
+    "test": "NODE_PATH=./node_modules node --test stage1.test.cjs stage1-ui.test.cjs whatsapp-instances.test.cjs stage2.test.cjs stage2-ui.test.cjs stage3.test.cjs stage3-ui.test.cjs corrections.test.cjs production-deliveries.test.cjs stock-purchasing.test.cjs stock-purchasing-ui.test.cjs costs-analysis.test.cjs costs-analysis-ui.test.cjs administration.test.cjs administration-ui.test.cjs experience-ui.test.cjs interface-followup.test.cjs m01-cycle.test.cjs m02-onboarding.test.cjs m03-graphic.test.cjs m04-crm.test.cjs m05-finance.test.cjs m07-procurement.test.cjs m08-pcp.test.cjs m09-portal.test.cjs m10-attention.test.cjs m11-assistant.test.cjs m12-operations.test.cjs asaas-foundation.test.cjs asaas-receivables.test.cjs asaas-lifecycle.test.cjs",
+    "test:browser": "node browser-interface.cjs",
+    "test:m01": "node m01-cycle.test.cjs",
+    "test:m02": "node m02-onboarding.test.cjs",
+    "test:m03": "node m03-graphic.test.cjs",
+    "test:m04": "node m04-crm.test.cjs",
+    "test:m05": "node m05-finance.test.cjs",
+    "test:m07": "node m07-procurement.test.cjs",
+    "test:m08": "node m08-pcp.test.cjs",
+    "test:m09": "node m09-portal.test.cjs",
+    "test:m10": "node m10-attention.test.cjs",
+    "test:m11": "node m11-assistant.test.cjs",
+    "test:m12": "node m12-operations.test.cjs",
+    "test:planning-browser": "node planning-browser.cjs",
+    "test:e01": "node e01-browser.cjs && node e01-failures-browser.cjs && node browser-interface.cjs",
+    "test:e03": "node e03-recovery.test.cjs",
+    "test:asaas": "node asaas-foundation.test.cjs",
+    "test:asaas-browser": "node asaas-browser.cjs",
+    "test:asaas-receivables": "node asaas-receivables.test.cjs",
+    "test:asaas-receivables-browser": "node asaas-receivables-browser.cjs",
+    "test:asaas-lifecycle": "node asaas-lifecycle.test.cjs",
+    "test:asaas-lifecycle-browser": "node asaas-lifecycle-browser.cjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.3.14",
+    "decimal.js": "10.6.0",
+    "vue": "3.5.22",
+    "playwright-core": "1.55.1",
+    "axe-core": "4.10.3",
+    "pdfkit": "0.17.2",
+    "qrcode": "1.5.4",
+    "bcryptjs": "3.0.3"
+  }
+}

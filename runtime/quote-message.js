@@ -1,0 +1,6 @@
+'use strict';
+function message(quote,snapshot,version){
+ const customer=String(snapshot.customer?.name||'').trim().slice(0,160),title=String(snapshot.title||quote.title||'').slice(0,200),money=Number(snapshot.services?.length?snapshot.proposal_total:snapshot.sale_total).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),valid=String(snapshot.valid_until||quote.valid_until||'').split('-').reverse().join('/');
+ return ['Olá'+(customer?', '+customer:'')+'!','', 'Segue nossa proposta para sua análise.','', 'Orçamento: '+quote.number+' | Versão: '+version, 'Descrição: '+title, snapshot.has_indefinite?'Mensalidade recorrente: '+Number(snapshot.recurring_monthly).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})+' / mês (sem total de vigência)': 'Valor total contratado: '+money, 'Validade: '+valid,'', 'O PDF em anexo contém os produtos, serviços e suas condições de pagamento e vigência.','', 'Após conferir, responda nesta conversa:', '• Aprovar: “Aprovo o orçamento '+quote.number+', versão '+version+'.”', '• Recusar: informe que não deseja seguir com a proposta.', '• Pedir revisão: descreva os pontos que gostaria de ajustar.','', 'Se tiver alguma dúvida, estamos à disposição!'].join('\n');
+}
+module.exports={message};

@@ -1,0 +1,32 @@
+/* Shared accessible interactions; keep future UX rules in this source. */
+.ux-dialog-backdrop{position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:16px}
+.ff-app .ux-dialog{background:var(--tx-surface,#fff);color:var(--tx-text,#172b40);border:2px solid var(--tx-border,#8798aa);border-radius:14px;padding:24px;max-width:560px;width:100%;max-height:90dvh;overflow:auto;box-shadow:0 20px 70px #0008}
+.ff-app .ux-dialog p{line-height:1.6}.ff-app .ux-dialog button{min-height:44px;white-space:normal}.ff-app .ux-dialog .ux-danger{background:#a31a2c;color:#fff;border-color:#a31a2c}
+.ff-app .ux-dialog :focus-visible{outline:3px solid #e8a600;outline-offset:3px}.ux-operation-status{padding:12px;border:1px solid currentColor;border-radius:8px;line-height:1.5}
+@media(max-width:640px){.ff-app .ux-dialog{padding:18px}.ff-app .ux-dialog .ff-actions{display:flex;flex-direction:column;align-items:stretch}.ff-app .ff-form button,.ff-app .ff-actions button{min-height:44px}.ff-app input[type=file]{max-width:100%}.ff-app details summary{min-height:44px;display:flex;align-items:center}}
+
+.ff-app .ux-related-field{display:flex;flex-direction:column;gap:6px;margin:12px 0}.ff-app .ux-related-field input,.ff-app .ux-related-field select,.ff-app .ux-related-field textarea{min-height:44px;padding:8px;color:var(--tx-text);background:var(--tx-surface);border:1px solid var(--tx-border);border-radius:6px}.ff-app .ux-related-create{align-self:start;min-height:36px;margin-bottom:6px}.ff-app .ff-field:has(input[aria-invalid=true]){border-left:3px solid var(--tx-bad)}
+
+.ux-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.ff-app .ff-list-toolbar{display:flex;flex-wrap:wrap;align-items:end;gap:12px}.ff-app .ff-list-toolbar label{display:flex;flex-direction:column;gap:6px}.ff-app .ff-list-toolbar input,.ff-app .ff-list-toolbar select{min-height:44px}
+.tux-v9.ff-app.theme-dark .ff-header > button{background:#243447;color:#edf3fa;border-color:#91a2b6}
+.tux-v9.ff-app.theme-dark .ux-dialog{background:#1c2d3f;color:#edf3fa}
+.tux-v9.ff-app.theme-dark .ux-related-field input,.tux-v9.ff-app.theme-dark .ux-related-field select,.tux-v9.ff-app.theme-dark .ux-related-field textarea{background:#172638;color:#edf3fa;border-color:#91a2b6}
+
+.ux-onboarding progress{width:100%;height:1.25rem;accent-color:var(--primary,#15803d)}
+.ux-onboarding li{margin-block:.5rem}.ux-onboarding .ff-actions{flex-wrap:wrap}
+@media(max-width:600px){.ux-onboarding button{min-height:44px;white-space:normal;text-align:left}.ux-onboarding ol{padding-inline-start:1.25rem}}
+
+.client-art-compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}.client-art-compare article{min-width:0;overflow-wrap:anywhere}
+
+/* Native disclosure groups provide mouse, touch and keyboard navigation. */
+.tux-v9.ff-app .ff-sidebar .ff-menu-group{margin:8px 0}
+.tux-v9.ff-app .ff-sidebar .ff-menu-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:10px 12px;border-radius:8px;cursor:pointer;list-style:none;font-size:12px;font-weight:700;color:#d6e3ef}
+.tux-v9.ff-app .ff-sidebar .ff-menu-heading::-webkit-details-marker{display:none}
+.tux-v9.ff-app .ff-sidebar .ff-menu-heading:hover{background:#ffffff0d}
+.tux-v9.ff-app .ff-sidebar .ff-menu-heading:focus-visible{outline:2px solid #95d76c;outline-offset:2px}
+.tux-v9.ff-app .ff-sidebar .ff-menu-chevron{width:16px;height:16px;flex-shrink:0;transition:transform .15s}
+.tux-v9.ff-app .ff-sidebar details[open]>.ff-menu-heading .ff-menu-chevron{transform:rotate(90deg)}
+.tux-v9.ff-app .ff-sidebar .ff-menu-items{margin-left:8px;padding-left:6px;border-left:1px solid #ffffff20}
+@media(prefers-reduced-motion:reduce){.tux-v9.ff-app .ff-sidebar .ff-menu-chevron{transition:none}}
+
+.ff-bi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}.ff-bi-value{font-size:28px}.ff-bi-bar-row{margin:12px 0}.ff-bi-bar{height:14px;background:#65b638;border-radius:4px;margin-top:5px}.ff-bi-grid pre{white-space:pre-wrap;overflow-wrap:anywhere}

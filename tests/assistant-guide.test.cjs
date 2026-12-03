@@ -1,0 +1,9 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict'),Module=require('node:module');
+const old=Module._load;Module._load=function(name,...args){if(name==='./core')return {must(condition,message,field,status=422){if(!condition){const e=new Error(message);e.status=status;throw e;}}};return old.call(this,name,...args);};
+const guide=require('../runtime/assistant-guide');Module._load=old;
+const context=(...roles)=>({can(...allowed){return roles.includes('administrador')||allowed.some(x=>roles.includes(x));}});
+test('guias cobrem os módulos do menu sem dados ou comandos executáveis',()=>{const list=guide.list(context('administrador'));assert(list.length>=50);assert.equal(new Set(list.map(x=>x.route)).size,list.length);for(const item of list){const g=guide.get(context('administrador'),item.route);assert.equal(g.steps.length,3);assert(g.caution&&g.scope&&g.version);assert.equal(g.href,item.route);assert(!g.command&&!g.records);} });
+test('perfil de produção não obtém guias administrativos ou financeiros',()=>{const c=context('producao');assert(guide.get(c,'/os/123').steps.length);assert.throws(()=>guide.get(c,'/equipe'),e=>e.status===403);assert.throws(()=>guide.get(c,'/financeiro/gestao'),e=>e.status===403);assert(!guide.list(c).some(g=>g.route==='/equipe'));});
+test('rota desconhecida, externa ou com parâmetros não é interpretada como instrução',()=>{for(const route of ['https://invalid.example','//invalid.example','/os?token=segredo','/os#teste'])assert.throws(()=>guide.get(context('administrador'),route),e=>e.status===422);assert.throws(()=>guide.get(context('administrador'),'/nao-existe'),e=>e.status===404);});
+test('detalhes específicos preservam guia mais próximo e usuário pode consultar segurança própria',()=>{assert.equal(guide.get(context('financeiro'),'/financeiro/acordos/sale/123').route,'/financeiro/acordos');assert.equal(guide.get(context(),'/settings/security').title,'Segurança');});

@@ -1,0 +1,11 @@
+[Unit]
+Description=Backup cifrado do TuxTech ERP
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+UMask=0077
+WorkingDirectory=/opt/tuxtech
+ExecStart=/usr/bin/python3 /opt/tuxtech/scripts/backup_restore.py backup --stack /opt/tuxtech/01_STACK_PRODUCAO.yml --output /var/backups/tuxtech --password-file /etc/tuxtech/backup.key
+# Falha fica no journal e no estado da unidade; conectar ao monitoramento do servidor.
